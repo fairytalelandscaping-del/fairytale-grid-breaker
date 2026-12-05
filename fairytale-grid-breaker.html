@@ -1,0 +1,798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>FAIRYTALE: Grid Breaker</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  body {
+    background: #090714;
+    color: #fff;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    min-height: 100vh;
+    overflow-x: hidden;
+    touch-action: none;
+  }
+  #hud {
+    width: 100%;
+    max-width: 440px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 14px;
+    background: linear-gradient(180deg, #16102e 0%, #0d0a1f 100%);
+    border-bottom: 2px solid #2e1d5e;
+  }
+  .brand { font-weight: 900; font-size: 15px; letter-spacing: 1px; color: #ff3cac; text-shadow: 0 0 8px rgba(255,60,172,0.6); }
+  .brand span { color: #00f5d4; }
+  .stats { display: flex; gap: 12px; font-size: 13px; font-weight: 700; }
+  .stat-box { background: #1c1538; padding: 4px 9px; border-radius: 6px; border: 1px solid #3c2a78; text-align: center; }
+  .stat-label { font-size: 9px; color: #9c89d9; text-transform: uppercase; display: block; }
+  #phase-bar {
+    width: 100%;
+    max-width: 440px;
+    text-align: center;
+    padding: 6px;
+    font-size: 12px;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    background: #140f29;
+    color: #00f5d4;
+    border-bottom: 1px solid #26194d;
+  }
+  #game-wrap {
+    position: relative;
+    width: 100%;
+    max-width: 440px;
+    display: flex;
+    justify-content: center;
+  }
+  canvas {
+    display: block;
+    background: radial-gradient(circle at 50% 20%, #191236 0%, #090714 100%);
+    width: 100%;
+    max-width: 440px;
+    touch-action: none;
+  }
+  #controls {
+    width: 100%;
+    max-width: 440px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 14px 14px;
+    gap: 8px;
+  }
+  button {
+    background: linear-gradient(135deg, #ff3cac 0%, #784ba0 100%);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 14px;
+    font-weight: 800;
+    font-size: 13px;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(255,60,172,0.3);
+  }
+  button.secondary {
+    background: #1e173d;
+    border: 1px solid #48358a;
+    box-shadow: none;
+  }
+  button:disabled { opacity: 0.4; cursor: default; }
+  #overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(9, 7, 20, 0.9);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+    z-index: 10;
+  }
+  #overlay h1 { font-size: 26px; color: #00f5d4; margin-bottom: 8px; text-shadow: 0 0 12px rgba(0,245,212,0.5); }
+  #overlay p { font-size: 14px; color: #cfc6f2; line-height: 1.5; margin-bottom: 18px; max-width: 340px; }
+  .pill-row { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-bottom: 18px; }
+  .pill { font-size: 11px; background: #1d153b; border: 1px solid #4b3691; padding: 4px 8px; border-radius: 99px; color: #ff85c8; font-weight: 700; }
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <div class="brand">FAIRYTALE <span>GRID BREAKER</span></div>
+  <div class="stats">
+    <div class="stat-box"><span class="stat-label">Wave</span><span id="wave-val">1</span></div>
+    <div class="stat-box"><span class="stat-label">Balls</span><span id="balls-val">3</span></div>
+    <div class="stat-box"><span class="stat-label">Score</span><span id="score-val">0</span></div>
+  </div>
+</div>
+
+<div id="phase-bar">PHASE 1: PLACE BLOCKS TO CHARGE CANNON</div>
+
+<div id="game-wrap">
+  <canvas id="gameCanvas" width="420" height="680"></canvas>
+  <div id="overlay">
+    <h1>FAIRYTALE: GRID BREAKER</h1>
+    <p>Four arcade hooks in one retro mashup:</p>
+    <div class="pill-row">
+      <div class="pill">1. Place Shapes (Block Blast)</div>
+      <div class="pill">2. Color Combos (Candy Crush)</div>
+      <div class="pill">3. Bouncing Evolutions (BALL x PIT)</div>
+      <div class="pill">4. 3-Lane Dash (Subway Surfers)</div>
+    </div>
+    <p style="font-size:12px; color:#9d8fd9;">Drag shapes onto the bottom 8x8 grid to charge your cannon, aim & fire bouncing evolution balls at the wave above, then dash 3 lanes for bonus gems!</p>
+    <button id="start-btn">START RUN</button>
+  </div>
+</div>
+
+<div id="controls">
+  <button id="fire-btn" style="flex:1;">FIRE CANNON (3 BALLS)</button>
+  <button id="sound-btn" class="secondary">SFX: ON</button>
+  <button id="restart-btn" class="secondary">RESET</button>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const phaseBar = document.getElementById('phase-bar');
+const waveEl = document.getElementById('wave-val');
+const ballsEl = document.getElementById('balls-val');
+const scoreEl = document.getElementById('score-val');
+const fireBtn = document.getElementById('fire-btn');
+const overlay = document.getElementById('overlay');
+const startBtn = document.getElementById('start-btn');
+const restartBtn = document.getElementById('restart-btn');
+const soundBtn = document.getElementById('sound-btn');
+
+let audioCtx = null;
+let sfxOn = true;
+
+function playTone(freq, type = 'sine', dur = 0.08, vol = 0.08) {
+  if (!sfxOn) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+  } catch (e) {}
+}
+
+soundBtn.onclick = () => {
+  sfxOn = !sfxOn;
+  soundBtn.textContent = sfxOn ? 'SFX: ON' : 'SFX: OFF';
+};
+
+// Layout Constants
+const W = 420, H = 680;
+const ARENA_TOP = 10, ARENA_BOTTOM = 290;
+const GRID_SIZE = 8;
+const CELL = 32;
+const GRID_W = GRID_SIZE * CELL;
+const GRID_X = (W - GRID_W) / 2;
+const GRID_Y = 308;
+const TRAY_Y = 582;
+
+const COLORS = ['#ff3cac', '#00f5d4', '#fee440', '#9b5de5', '#00bbf9'];
+const SHAPES = [
+  [[1,1],[1,1]],
+  [[1,1,1]],
+  [[1],[1],[1]],
+  [[1,0],[1,0],[1,1]],
+  [[0,1],[0,1],[1,1]],
+  [[1,1,1],[0,1,0]],
+  [[1,1]],
+  [[1],[1]],
+  [[1]],
+  [[1,1,0],[0,1,1]]
+];
+
+let state = {
+  phase: 'BUILD', // BUILD | SHOOT | RUN | GAMEOVER
+  wave: 1,
+  score: 0,
+  baseBalls: 3,
+  bonusBalls: 0,
+  firePower: 1,
+  splitMod: false,
+  grid: [],
+  tray: [],
+  dragging: null,
+  dragPos: { x: 0, y: 0 },
+  enemies: [],
+  balls: [],
+  particles: [],
+  aimAngle: -Math.PI / 2,
+  isAiming: false,
+  cannonX: W / 2,
+  cannonY: ARENA_BOTTOM - 12,
+  runnerLane: 1, // 0, 1, 2
+  runnerTimer: 0,
+  pickups: [],
+  trackOffset: 0
+};
+
+function initGame() {
+  state.phase = 'BUILD';
+  state.wave = 1;
+  state.score = 0;
+  state.baseBalls = 3;
+  state.bonusBalls = 0;
+  state.firePower = 1;
+  state.splitMod = false;
+  state.grid = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(null));
+  state.enemies = [];
+  state.balls = [];
+  state.particles = [];
+  state.cannonX = W / 2;
+  spawnTray();
+  spawnWaveRow();
+  updateHUD();
+}
+
+function spawnTray() {
+  state.tray = [];
+  for (let i = 0; i < 3; i++) {
+    const mat = SHAPES[Math.floor(Math.random() * SHAPES.length)];
+    const color = COLORS[Math.floor(Math.random() * COLORS.length)];
+    state.tray.push({
+      mat,
+      color,
+      used: false,
+      homeX: 70 + i * 140,
+      homeY: TRAY_Y + 42
+    });
+  }
+}
+
+function spawnWaveRow() {
+  // Shift existing down
+  for (let e of state.enemies) {
+    e.row += 1;
+    e.y = ARENA_TOP + 12 + e.row * 34;
+    if (e.y + 28 >= ARENA_BOTTOM - 22) {
+      state.phase = 'GAMEOVER';
+      showGameOver();
+      return;
+    }
+  }
+  const cols = 7;
+  const boxW = 50, boxH = 28;
+  const startX = (W - cols * (boxW + 6)) / 2 + 3;
+  for (let c = 0; c < cols; c++) {
+    if (Math.random() < 0.72) {
+      const isEvo = Math.random() < 0.16;
+      const hp = Math.max(2, Math.floor(state.wave * 2.2 + Math.random() * state.wave * 2));
+      state.enemies.push({
+        row: 0,
+        x: startX + c * (boxW + 6),
+        y: ARENA_TOP + 12,
+        w: boxW,
+        h: boxH,
+        hp,
+        maxHp: hp,
+        type: isEvo ? (Math.random() < 0.5 ? 'SPLIT' : 'FIRE') : 'BLOCK'
+      });
+    }
+  }
+}
+
+function updateHUD() {
+  waveEl.textContent = state.wave;
+  const totalBalls = state.baseBalls + state.bonusBalls;
+  ballsEl.textContent = totalBalls;
+  scoreEl.textContent = state.score;
+  fireBtn.textContent = `FIRE CANNON (${totalBalls} BALLS)`;
+  fireBtn.disabled = state.phase !== 'BUILD';
+
+  if (state.phase === 'BUILD') {
+    phaseBar.textContent = '1. PLACE BLOCKS (ROWS & COLOR-3 CHARGE CANNON!)';
+    phaseBar.style.color = '#00f5d4';
+  } else if (state.phase === 'SHOOT') {
+    phaseBar.textContent = '2. AIM & RELEASE TO BLAST THE WAVE!';
+    phaseBar.style.color = '#fee440';
+  } else if (state.phase === 'RUN') {
+    phaseBar.textContent = '3. 3-LANE TURBO DASH! TAP LEFT / RIGHT FOR GEMS!';
+    phaseBar.style.color = '#ff3cac';
+  }
+}
+
+function spawnParticles(x, y, color, count = 10) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = 1 + Math.random() * 3.5;
+    state.particles.push({
+      x, y,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp,
+      life: 24,
+      color
+    });
+  }
+}
+
+function canPlace(mat, gx, gy) {
+  for (let r = 0; r < mat.length; r++) {
+    for (let c = 0; c < mat[r].length; c++) {
+      if (mat[r][c]) {
+        const tx = gx + c, ty = gy + r;
+        if (tx < 0 || tx >= GRID_SIZE || ty < 0 || ty >= GRID_SIZE) return false;
+        if (state.grid[ty][tx] !== null) return false;
+      }
+    }
+  }
+  return true;
+}
+
+function placeShape(piece, gx, gy) {
+  for (let r = 0; r < piece.mat.length; r++) {
+    for (let c = 0; c < piece.mat[r].length; c++) {
+      if (piece.mat[r][c]) {
+        state.grid[gy + r][gx + c] = piece.color;
+      }
+    }
+  }
+  piece.used = true;
+  state.score += 25;
+  playTone(320, 'triangle', 0.08);
+  checkGridCombos();
+
+  if (state.tray.every(p => p.used)) {
+    spawnTray();
+  }
+  updateHUD();
+}
+
+function checkGridCombos() {
+  let clearedCells = new Set();
+
+  // 1. Block Blast full rows & columns
+  for (let r = 0; r < GRID_SIZE; r++) {
+    if (state.grid[r].every(cell => cell !== null)) {
+      for (let c = 0; c < GRID_SIZE; c++) clearedCells.add(`${r},${c}`);
+      state.bonusBalls += 2;
+    }
+  }
+  for (let c = 0; c < GRID_SIZE; c++) {
+    let full = true;
+    for (let r = 0; r < GRID_SIZE; r++) if (state.grid[r][c] === null) full = false;
+    if (full) {
+      for (let r = 0; r < GRID_SIZE; r++) clearedCells.add(`${r},${c}`);
+      state.bonusBalls += 2;
+    }
+  }
+
+  // 2. Candy Crush 3-in-a-row same-color matches
+  for (let r = 0; r < GRID_SIZE; r++) {
+    for (let c = 0; c < GRID_SIZE - 2; c++) {
+      const col = state.grid[r][c];
+      if (col && state.grid[r][c+1] === col && state.grid[r][c+2] === col) {
+        clearedCells.add(`${r},${c}`);
+        clearedCells.add(`${r},${c+1}`);
+        clearedCells.add(`${r},${c+2}`);
+        state.firePower += 1;
+      }
+    }
+  }
+  for (let c = 0; c < GRID_SIZE; c++) {
+    for (let r = 0; r < GRID_SIZE - 2; r++) {
+      const col = state.grid[r][c];
+      if (col && state.grid[r+1][c] === col && state.grid[r+2][c] === col) {
+        clearedCells.add(`${r},${c}`);
+        clearedCells.add(`${r+1},${c}`);
+        clearedCells.add(`${r+2},${c}`);
+        state.firePower += 1;
+      }
+    }
+  }
+
+  if (clearedCells.size > 0) {
+    clearedCells.forEach(key => {
+      const [r, c] = key.split(',').map(Number);
+      const col = state.grid[r][c] || '#00f5d4';
+      spawnParticles(GRID_X + c * CELL + CELL/2, GRID_Y + r * CELL + CELL/2, col, 8);
+      state.grid[r][c] = null;
+    });
+    state.score += clearedCells.size * 30;
+    playTone(580, 'sine', 0.16, 0.12);
+  }
+}
+
+fireBtn.onclick = () => {
+  if (state.phase !== 'BUILD') return;
+  state.phase = 'SHOOT';
+  updateHUD();
+  launchVolley(-Math.PI / 2);
+};
+
+function launchVolley(angle) {
+  const total = state.baseBalls + state.bonusBalls;
+  state.bonusBalls = 0;
+  const speed = 7.5;
+  for (let i = 0; i < total; i++) {
+    setTimeout(() => {
+      if (state.phase !== 'SHOOT') return;
+      state.balls.push({
+        x: state.cannonX,
+        y: state.cannonY,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        dmg: state.firePower,
+        fire: state.firePower > 1
+      });
+      playTone(440 + i * 25, 'square', 0.05, 0.05);
+    }, i * 75);
+  }
+}
+
+function startRunnerPhase() {
+  state.phase = 'RUN';
+  state.runnerLane = 1;
+  state.runnerTimer = 180; // ~3 seconds turbo sprint
+  state.pickups = [];
+  for (let i = 0; i < 9; i++) {
+    state.pickups.push({
+      lane: Math.floor(Math.random() * 3),
+      y: -i * 75 - 40,
+      type: Math.random() < 0.35 ? 'BALL' : 'GEM'
+    });
+  }
+  updateHUD();
+}
+
+function showGameOver() {
+  overlay.style.display = 'flex';
+  overlay.innerHTML = `
+    <h1>WAVE OVERWHELMED!</h1>
+    <p>You reached <strong>Wave ${state.wave}</strong> with a score of <strong>${state.score}</strong>.</p>
+    <button id="retry-btn">PLAY AGAIN</button>
+  `;
+  document.getElementById('retry-btn').onclick = () => {
+    overlay.style.display = 'none';
+    initGame();
+  };
+}
+
+startBtn.onclick = () => {
+  overlay.style.display = 'none';
+  initGame();
+};
+restartBtn.onclick = () => {
+  overlay.style.display = 'none';
+  initGame();
+};
+
+// Pointer / Touch Events
+function getPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+  const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+  return {
+    x: (clientX - rect.left) * (W / rect.width),
+    y: (clientY - rect.top) * (H / rect.height)
+  };
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  const pos = getPos(e);
+  if (state.phase === 'BUILD') {
+    if (pos.y >= TRAY_Y - 10) {
+      for (let p of state.tray) {
+        if (!p.used && Math.abs(pos.x - p.homeX) < 55 && Math.abs(pos.y - p.homeY) < 48) {
+          state.dragging = p;
+          state.dragPos = pos;
+          break;
+        }
+      }
+    } else if (pos.y < ARENA_BOTTOM) {
+      state.isAiming = true;
+      updateAim(pos);
+    }
+  } else if (state.phase === 'RUN') {
+    if (pos.x < W / 2) state.runnerLane = Math.max(0, state.runnerLane - 1);
+    else state.runnerLane = Math.min(2, state.runnerLane + 1);
+    playTone(500, 'sine', 0.05);
+  }
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  const pos = getPos(e);
+  if (state.dragging) {
+    state.dragPos = pos;
+  } else if (state.isAiming && state.phase === 'BUILD') {
+    updateAim(pos);
+  }
+});
+
+canvas.addEventListener('pointerup', (e) => {
+  if (state.dragging) {
+    const p = state.dragging;
+    const pw = p.mat[0].length * CELL;
+    const ph = p.mat.length * CELL;
+    const gx = Math.round((state.dragPos.x - pw / 2 - GRID_X) / CELL);
+    const gy = Math.round((state.dragPos.y - ph - 28 - GRID_Y) / CELL);
+    if (canPlace(p.mat, gx, gy)) {
+      placeShape(p, gx, gy);
+    }
+    state.dragging = null;
+  } else if (state.isAiming && state.phase === 'BUILD') {
+    state.isAiming = false;
+    state.phase = 'SHOOT';
+    updateHUD();
+    launchVolley(state.aimAngle);
+  }
+});
+
+function updateAim(pos) {
+  let ang = Math.atan2(pos.y - state.cannonY, pos.x - state.cannonX);
+  if (ang > -0.2) ang = -0.2;
+  if (ang < -Math.PI + 0.2) ang = -Math.PI + 0.2;
+  state.aimAngle = ang;
+}
+
+function update() {
+  // Particles
+  for (let i = state.particles.length - 1; i >= 0; i--) {
+    const pt = state.particles[i];
+    pt.x += pt.vx;
+    pt.y += pt.vy;
+    pt.life--;
+    if (pt.life <= 0) state.particles.splice(i, 1);
+  }
+
+  if (state.phase === 'SHOOT') {
+    for (let i = state.balls.length - 1; i >= 0; i--) {
+      const b = state.balls[i];
+      b.x += b.vx;
+      b.y += b.vy;
+
+      if (b.x < 12) { b.x = 12; b.vx *= -1; }
+      if (b.x > W - 12) { b.x = W - 12; b.vx *= -1; }
+      if (b.y < ARENA_TOP + 8) { b.y = ARENA_TOP + 8; b.vy *= -1; }
+
+      // Enemy collision
+      for (let j = state.enemies.length - 1; j >= 0; j--) {
+        const en = state.enemies[j];
+        if (b.x + 6 > en.x && b.x - 6 < en.x + en.w && b.y + 6 > en.y && b.y - 6 < en.y + en.h) {
+          // Reflect
+          const overlapL = (b.x + 6) - en.x;
+          const overlapR = (en.x + en.w) - (b.x - 6);
+          const overlapT = (b.y + 6) - en.y;
+          const overlapB = (en.y + en.h) - (b.y - 6);
+          const minO = Math.min(overlapL, overlapR, overlapT, overlapB);
+          if (minO === overlapL || minO === overlapR) b.vx *= -1;
+          else b.vy *= -1;
+
+          en.hp -= b.dmg;
+          state.score += 10 * b.dmg;
+          playTone(260 + Math.random() * 140, 'triangle', 0.04, 0.05);
+
+          if (en.hp <= 0) {
+            spawnParticles(en.x + en.w/2, en.y + en.h/2, en.type === 'BLOCK' ? '#ff3cac' : '#00f5d4', 12);
+            if (en.type === 'SPLIT' && state.balls.length < 35) {
+              state.balls.push({ x: b.x, y: b.y, vx: -b.vx, vy: b.vy, dmg: b.dmg, fire: b.fire });
+            } else if (en.type === 'FIRE') {
+              state.firePower += 1;
+            }
+            state.enemies.splice(j, 1);
+            state.score += 50;
+          }
+          break;
+        }
+      }
+
+      if (b.y > ARENA_BOTTOM) {
+        state.balls.splice(i, 1);
+      }
+    }
+
+    if (state.balls.length === 0) {
+      state.firePower = 1;
+      startRunnerPhase();
+    }
+  } else if (state.phase === 'RUN') {
+    state.trackOffset = (state.trackOffset + 8) % 40;
+    state.runnerTimer--;
+    const laneX = [95, 210, 325];
+    const rx = laneX[state.runnerLane];
+    const ry = ARENA_BOTTOM - 36;
+
+    for (let i = state.pickups.length - 1; i >= 0; i--) {
+      const pk = state.pickups[i];
+      pk.y += 6.5;
+      const px = laneX[pk.lane];
+      if (Math.abs(px - rx) < 26 && Math.abs(pk.y - ry) < 28) {
+        if (pk.type === 'BALL') {
+          state.baseBalls += 1;
+          playTone(720, 'sine', 0.1);
+        } else {
+          state.score += 100;
+          playTone(620, 'sine', 0.08);
+        }
+        spawnParticles(px, pk.y, '#fee440', 8);
+        state.pickups.splice(i, 1);
+      } else if (pk.y > ARENA_BOTTOM + 20) {
+        state.pickups.splice(i, 1);
+      }
+    }
+
+    if (state.runnerTimer <= 0) {
+      state.wave += 1;
+      state.phase = 'BUILD';
+      spawnWaveRow();
+      updateHUD();
+    }
+  }
+}
+
+function draw() {
+  ctx.clearRect(0, 0, W, H);
+
+  // Top Arena Frame
+  ctx.strokeStyle = '#36246e';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(6, ARENA_TOP, W - 12, ARENA_BOTTOM - ARENA_TOP);
+
+  if (state.phase === 'RUN') {
+    // 3-Lane Subway-style Turbo Track
+    const laneX = [95, 210, 325];
+    ctx.strokeStyle = 'rgba(0, 245, 212, 0.25)';
+    ctx.setLineDash([18, 22]);
+    ctx.lineDashOffset = -state.trackOffset;
+    for (let x of [152, 268]) {
+      ctx.beginPath();
+      ctx.moveTo(x, ARENA_TOP);
+      ctx.lineTo(x, ARENA_BOTTOM);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+
+    // Pickups
+    for (let pk of state.pickups) {
+      const px = laneX[pk.lane];
+      ctx.fillStyle = pk.type === 'BALL' ? '#00f5d4' : '#fee440';
+      ctx.beginPath();
+      ctx.arc(px, pk.y, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#090714';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(pk.type === 'BALL' ? '+1' : '$', px, pk.y + 4);
+    }
+
+    // Runner Rig
+    const rx = laneX[state.runnerLane];
+    const ry = ARENA_BOTTOM - 36;
+    ctx.fillStyle = '#ff3cac';
+    ctx.fillRect(rx - 18, ry - 16, 36, 32);
+    ctx.strokeStyle = '#00f5d4';
+    ctx.strokeRect(rx - 18, ry - 16, 36, 32);
+  } else {
+    // Enemies
+    for (let en of state.enemies) {
+      ctx.fillStyle = en.type === 'SPLIT' ? '#00bbf9' : (en.type === 'FIRE' ? '#ff3cac' : '#2c1e5c');
+      ctx.fillRect(en.x, en.y, en.w, en.h);
+      ctx.strokeStyle = en.type === 'BLOCK' ? '#7b5ce6' : '#fff';
+      ctx.strokeRect(en.x, en.y, en.w, en.h);
+      ctx.fillStyle = '#fff';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center';
+      const label = en.type === 'SPLIT' ? `SPLIT ${en.hp}` : (en.type === 'FIRE' ? `PWR ${en.hp}` : en.hp);
+      ctx.fillText(label, en.x + en.w / 2, en.y + 18);
+    }
+
+    // Aim Line
+    if (state.isAiming && state.phase === 'BUILD') {
+      ctx.strokeStyle = 'rgba(254, 228, 64, 0.7)';
+      ctx.setLineDash([6, 6]);
+      ctx.beginPath();
+      ctx.moveTo(state.cannonX, state.cannonY);
+      ctx.lineTo(state.cannonX + Math.cos(state.aimAngle) * 180, state.cannonY + Math.sin(state.aimAngle) * 180);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Cannon
+    ctx.fillStyle = '#00f5d4';
+    ctx.beginPath();
+    ctx.arc(state.cannonX, state.cannonY, 12, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Balls
+    for (let b of state.balls) {
+      ctx.fillStyle = b.fire ? '#ff3cac' : '#fee440';
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, 6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // 8x8 Block Blast + Candy Crush Grid
+  for (let r = 0; r < GRID_SIZE; r++) {
+    for (let c = 0; c < GRID_SIZE; c++) {
+      const x = GRID_X + c * CELL;
+      const y = GRID_Y + r * CELL;
+      ctx.fillStyle = state.grid[r][c] || '#130e29';
+      ctx.fillRect(x + 1, y + 1, CELL - 2, CELL - 2);
+      ctx.strokeStyle = '#281d52';
+      ctx.strokeRect(x + 1, y + 1, CELL - 2, CELL - 2);
+    }
+  }
+
+  // Tray Pieces
+  for (let p of state.tray) {
+    if (p.used || p === state.dragging) continue;
+    const mini = 18;
+    const pw = p.mat[0].length * mini;
+    const ph = p.mat.length * mini;
+    for (let r = 0; r < p.mat.length; r++) {
+      for (let c = 0; c < p.mat[r].length; c++) {
+        if (p.mat[r][c]) {
+          ctx.fillStyle = p.color;
+          ctx.fillRect(p.homeX - pw/2 + c * mini, p.homeY - ph/2 + r * mini, mini - 2, mini - 2);
+        }
+      }
+    }
+  }
+
+  // Dragging Piece + Snap Preview
+  if (state.dragging) {
+    const p = state.dragging;
+    const pw = p.mat[0].length * CELL;
+    const ph = p.mat.length * CELL;
+    const gx = Math.round((state.dragPos.x - pw / 2 - GRID_X) / CELL);
+    const gy = Math.round((state.dragPos.y - ph - 28 - GRID_Y) / CELL);
+
+    if (canPlace(p.mat, gx, gy)) {
+      ctx.fillStyle = 'rgba(0, 245, 212, 0.25)';
+      for (let r = 0; r < p.mat.length; r++) {
+        for (let c = 0; c < p.mat[r].length; c++) {
+          if (p.mat[r][c]) {
+            ctx.fillRect(GRID_X + (gx + c) * CELL + 1, GRID_Y + (gy + r) * CELL + 1, CELL - 2, CELL - 2);
+          }
+        }
+      }
+    }
+
+    for (let r = 0; r < p.mat.length; r++) {
+      for (let c = 0; c < p.mat[r].length; c++) {
+        if (p.mat[r][c]) {
+          ctx.fillStyle = p.color;
+          ctx.fillRect(state.dragPos.x - pw/2 + c * CELL, state.dragPos.y - ph - 28 + r * CELL, CELL - 2, CELL - 2);
+        }
+      }
+    }
+  }
+
+  // Particles
+  for (let pt of state.particles) {
+    ctx.fillStyle = pt.color;
+    ctx.globalAlpha = pt.life / 24;
+    ctx.fillRect(pt.x - 3, pt.y - 3, 6, 6);
+  }
+  ctx.globalAlpha = 1;
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
